@@ -1,10 +1,10 @@
 # Agentic Workflow Automation Assistant
 
-LangGraph-based workflow automation agent integrating Gmail and Google Calendar APIs to search email threads, summarize invoice context, draft reminder emails, and schedule follow-ups with human approval checkpoints.
+LangGraph-based workflow automation agent with Gmail and Google Calendar adapters (real API behind a flag, mocked by default) to search email threads, summarize invoice context, draft reminder emails, and schedule follow-ups with human approval checkpoints.
 
 ## Resume Bullet Points
 
-- Built a LangGraph-based workflow automation agent integrating Gmail and Google Calendar APIs to search email threads, summarize invoice context, draft reminder emails, and schedule follow-ups with human approval checkpoints.
+- Built a LangGraph-based workflow automation agent with Gmail and Google Calendar adapters (real API behind a flag, mocked by default) to search email threads, summarize invoice context, draft reminder emails, and schedule follow-ups with human approval checkpoints.
 
 - Implemented typed agent state, Pydantic tool schemas, OAuth-based Google API access, retry/fallback handling, SQLite audit logs, and deterministic routing for reliable multi-step agent workflows.
 
