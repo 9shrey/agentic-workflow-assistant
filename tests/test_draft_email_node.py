@@ -10,6 +10,8 @@ from app.models.audit_log import AuditLog
 from app.models.contact_memory import ContactMemory
 from app.schemas.tool_schemas import PendingInvoice
 
+WORKFLOW_ID = "wf-tone-test"
+
 
 @pytest.fixture(autouse=True)
 def setup_db():
@@ -21,7 +23,9 @@ def setup_db():
 def db() -> Session:
     with Session(sync_engine) as session:
         yield session
-        session.query(AuditLog).delete()
+        session.query(AuditLog).filter(AuditLog.workflow_id == WORKFLOW_ID).delete(
+            synchronize_session=False
+        )
         session.query(ContactMemory).filter(ContactMemory.key.like("vendor:test_%")).delete(
             synchronize_session=False
         )
@@ -47,7 +51,7 @@ def _remember(db: Session, key: str, metadata) -> None:
 
 
 def _draft_for(db: Session, invoice: PendingInvoice):
-    state = AgentState(workflow_id="wf-tone-test", pending_invoices=[invoice])
+    state = AgentState(workflow_id=WORKFLOW_ID, pending_invoices=[invoice])
     [draft] = draft_email_node(state, db)["proposed_email_drafts"]
     return draft
 
