@@ -1,4 +1,8 @@
-"""Tool registry that dispatches to mock or real tools based on GOOGLE_API_ENABLED."""
+"""Tool registry that dispatches to mock or real tools based on GOOGLE_API_ENABLED.
+
+The flag is read on every call rather than once at import, so the mode
+follows the settings the process is actually running with.
+"""
 
 from app.config import settings
 from app.schemas.tool_schemas import (
@@ -11,6 +15,7 @@ from app.schemas.tool_schemas import (
     SummarizeThreadInput,
     SummarizeThreadOutput,
 )
+from app.tools.invoice_extraction import summarize_invoice_thread
 from app.tools.mock_tools import (
     mock_create_calendar_event,
     mock_draft_email,
@@ -23,29 +28,30 @@ from sqlalchemy.orm import Session
 from typing import Optional
 
 
-_USE_MOCK = not settings.google_api_enabled
+def _use_mock() -> bool:
+    return not settings.google_api_enabled
 
 
 def search_email(input_data: EmailSearchInput, db: Session) -> EmailSearchOutput:
-    if _USE_MOCK:
+    if _use_mock():
         return mock_search_email(input_data, db)
     raise NotImplementedError("Real Gmail search not yet implemented")
 
 
 def summarize_thread(input_data: SummarizeThreadInput, db: Session) -> SummarizeThreadOutput:
-    if _USE_MOCK:
+    if _use_mock():
         return mock_summarize_thread(input_data, db)
-    raise NotImplementedError("Real summarize not yet implemented")
+    return summarize_invoice_thread(input_data)
 
 
 def draft_email(input_data: DraftEmailInput, db: Session) -> DraftEmailOutput:
-    if _USE_MOCK:
+    if _use_mock():
         return mock_draft_email(input_data, db)
     raise NotImplementedError("Real Gmail draft not yet implemented")
 
 
 def create_calendar_event(input_data: CalendarEventInput, db: Session) -> CalendarEventOutput:
-    if _USE_MOCK:
+    if _use_mock():
         return mock_create_calendar_event(input_data, db)
     raise NotImplementedError("Real Calendar event not yet implemented")
 

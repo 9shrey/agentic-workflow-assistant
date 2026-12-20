@@ -109,7 +109,10 @@ def summarize_threads_node(state: AgentState, db: Session) -> dict:
         try:
             input_data = SummarizeThreadInput(
                 thread_id=thread.thread_id,
-                thread_content=thread.snippet,
+                # An email whose body is only an attachment has no snippet.
+                thread_content=thread.snippet or thread.subject,
+                subject=thread.subject,
+                sender=thread.sender,
             )
             result = summarize_thread(input_data, db)
             audit.log_call_complete(

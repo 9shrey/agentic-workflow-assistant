@@ -38,6 +38,8 @@ class EmailSearchOutput(BaseModel):
 class SummarizeThreadInput(BaseModel):
     thread_id: str
     thread_content: str = Field(..., min_length=1)
+    subject: str = ""
+    sender: str = ""
 
 
 class SummarizeThreadOutput(BaseModel):
