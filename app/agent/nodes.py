@@ -92,7 +92,9 @@ def search_email_node(state: AgentState, db: Session) -> dict:
             started_at=start_time,
         )
         state.add_error("search_email", str(e))
-        return {"search_results": []}
+        # Return the errors: LangGraph keeps only what a node returns, so an
+        # error added to the input state alone would be lost.
+        return {"search_results": [], "errors": list(state.errors)}
 
 
 def summarize_threads_node(state: AgentState, db: Session) -> dict:
@@ -131,6 +133,7 @@ def summarize_threads_node(state: AgentState, db: Session) -> dict:
 
     return {
         "summaries": summaries,
+        "errors": list(state.errors),
         "completed_tool_calls": state.completed_tool_calls + ["summarize_threads"],
     }
 
