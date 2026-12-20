@@ -7,7 +7,7 @@ This script demonstrates the full mock workflow end-to-end:
 4. Show proposed email drafts and calendar events
 5. Demonstrate the approval checkpoint
 6. Simulate human approval
-7. Resume and show final summary
+7. Resume, create the approved drafts and events, and show the final summary
 8. Display audit logs
 """
 
@@ -106,16 +106,17 @@ def main():
         # Step 7: Show proposed email drafts
         print_header(f"PROPOSED EMAIL DRAFTS ({len(state.proposed_email_drafts)})")
         for draft in state.proposed_email_drafts:
-            p(f"  Draft ID: {draft.draft_id}")
+            preview = draft.body.replace("\n", " ")
+            p(f"  Proposal ID: {draft.proposal_id}")
             p(f"  To: {draft.to}")
             p(f"  Subject: {draft.subject}")
-            p(f"  Preview: {draft.body_preview}")
+            p(f"  Preview: {preview[:100]}{'...' if len(preview) > 100 else ''}")
             p()
 
         # Step 8: Show proposed calendar events
         print_header(f"PROPOSED CALENDAR EVENTS ({len(state.proposed_calendar_events)})")
         for event in state.proposed_calendar_events:
-            p(f"  Event ID: {event.event_id}")
+            p(f"  Proposal ID: {event.proposal_id}")
             p(f"  Summary: {event.summary}")
             p(f"  Time: {event.start_time} - {event.end_time}")
             p(f"  Attendees: {', '.join(event.attendees) if event.attendees else 'None'}")
@@ -143,12 +144,20 @@ def main():
         p("\n[RESUMING WORKFLOW AFTER APPROVAL...]")
         state = resume_workflow_after_approval(workflow_id, state, db, approved=True)
 
-        # Step 12: Show final summary
+        # Step 12: Show what was created now that the actions are approved
+        print_header("CREATED AFTER APPROVAL")
+        for draft in state.approved_drafts:
+            p(f"  Draft {draft.draft_id} to {draft.to}")
+        for event in state.approved_events:
+            p(f"  Event {event.event_id}: {event.summary}")
+        p()
+
+        # Step 13: Show final summary
         print_header("FINAL SUMMARY")
         p(state.final_response)
         p()
 
-        # Step 13: Show audit logs
+        # Step 14: Show audit logs
         print_header("AUDIT LOGS")
         audit_svc = AuditService(db)
         logs = audit_svc.get_logs_for_workflow(workflow_id)
@@ -164,7 +173,7 @@ def main():
                 p(f"       Output: {str(log_entry.output_payload)[:80]}")
         p()
 
-        # Step 14: Clean summary
+        # Step 15: Clean summary
         print_header("DEMO COMPLETE")
         p("  Summary:")
         p(f"  - Workflow ID: {workflow_id}")

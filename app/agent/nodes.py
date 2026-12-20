@@ -11,10 +11,10 @@ from sqlalchemy.orm import Session
 from app.agent.planner import WorkflowPlan, create_plan
 from app.agent.state import AgentState
 from app.schemas.tool_schemas import (
-    CalendarEventInput,
-    DraftEmailInput,
     EmailSearchInput,
     PendingInvoice,
+    ProposedCalendarEvent,
+    ProposedEmailDraft,
     SummarizeThreadInput,
 )
 from app.tools.tool_registry import (
@@ -197,37 +197,27 @@ def _reminder_body(invoice: PendingInvoice, tone: str) -> str:
 
 
 def draft_email_node(state: AgentState, db: Session) -> dict:
-    """Generate reminder email drafts for each pending invoice."""
-    audit = AuditService(db)
+    """Propose a reminder email for each pending invoice.
+
+    Nothing is written to Gmail here. Each reminder becomes a proposal for a
+    human to approve or reject, and execute_approved_actions_node creates only
+    the approved ones.
+    """
     drafts = []
 
     for invoice in state.pending_invoices:
         # Contact memory can hold a per-vendor tone preference.
         memory_key = f"vendor:{invoice.vendor.lower().replace(' ', '_')}"
         tone = _vendor_tone(read_contact_memory(memory_key, db))
-        body = _reminder_body(invoice, tone)
 
-        input_data = DraftEmailInput(
-            to=invoice.vendor_email,
-            subject=f"Reminder: {invoice.invoice_number or 'Outstanding Invoice'}",
-            body=body,
-            thread_id=invoice.thread_id,
+        drafts.append(
+            ProposedEmailDraft(
+                to=invoice.vendor_email,
+                subject=f"Reminder: {invoice.invoice_number or 'Outstanding Invoice'}",
+                body=_reminder_body(invoice, tone),
+                thread_id=invoice.thread_id,
+            )
         )
-
-        audit_id, start_time = audit.log_call_start(
-            workflow_id=state.workflow_id,
-            tool_name="draft_email",
-            input_payload=input_data.model_dump(),
-        )
-
-        result = draft_email(input_data, db)
-        audit.log_call_complete(
-            audit_id=audit_id,
-            output_payload=result.model_dump(),
-            started_at=start_time,
-        )
-
-        drafts.append(result)
 
     return {
         "proposed_email_drafts": drafts,
@@ -272,14 +262,18 @@ def _follow_up_slot(db: Session, now: datetime) -> tuple[datetime, datetime]:
 
 
 def propose_calendar_node(state: AgentState, db: Session) -> dict:
-    """Propose calendar follow-up events for each pending invoice."""
+    """Propose a follow-up event for each high-urgency invoice.
+
+    Like the drafts, these are only proposals: nothing is written to Google
+    Calendar until a human approves them.
+    """
     events = []
     start, end = _follow_up_slot(db, datetime.now(timezone.utc))
 
     for invoice in state.pending_invoices:
         if invoice.urgency == "high":
             # Schedule a 30-min follow-up for high-urgency invoices
-            event_input = CalendarEventInput(
+            event = ProposedCalendarEvent(
                 summary=f"Follow-up: {invoice.vendor} - {invoice.invoice_number or 'Invoice'}",
                 description=(
                     f"Follow up on {invoice.invoice_number or 'outstanding invoice'} "
@@ -290,8 +284,7 @@ def propose_calendar_node(state: AgentState, db: Session) -> dict:
                 end_time=end.strftime("%Y-%m-%dT%H:%M:%SZ"),
                 attendees=[invoice.vendor_email] if invoice.vendor_email else [],
             )
-            result = create_calendar_event(event_input, db)
-            events.append(result)
+            events.append(event)
 
     return {
         "proposed_calendar_events": events,
@@ -326,12 +319,41 @@ def approval_checkpoint_node(state: AgentState, db: Session) -> dict:
     }
 
 
-def execute_approved_actions_node(state: AgentState, db: Session) -> dict:
-    """Execute exactly the actions a human approved.
+def _create_approved(
+    state: AgentState, audit: AuditService, tool_name: str, tool, proposal, db: Session
+):
+    """Run one approved write through its tool, audit logged.
 
-    Approvals are matched **per item** — by the draft_id / event_id carried in
-    each approval's payload — not per approval_type. Approving one draft and
-    rejecting another therefore executes only the approved one.
+    Returns the created draft or event, or None if the tool failed. A failure
+    is recorded as a workflow error so that one bad item does not stop the
+    other approved actions.
+    """
+    audit_id, started_at = audit.log_call_start(
+        workflow_id=state.workflow_id,
+        tool_name=tool_name,
+        input_payload=proposal.model_dump(),
+    )
+    try:
+        result = tool(proposal, db)
+    except Exception as exc:
+        audit.log_call_complete(
+            audit_id=audit_id, error_message=str(exc), started_at=started_at
+        )
+        state.add_error(tool_name, f"{proposal.proposal_id}: {exc}")
+        return None
+    audit.log_call_complete(
+        audit_id=audit_id, output_payload=result.model_dump(), started_at=started_at
+    )
+    return result
+
+
+def execute_approved_actions_node(state: AgentState, db: Session) -> dict:
+    """Create exactly the drafts and events a human approved.
+
+    This is the only step that writes to Gmail or Google Calendar. Approvals
+    are matched **per item**, by the proposal_id carried in each approval's
+    payload, not per approval_type: approving one draft and rejecting another
+    creates only the approved one.
 
     The node is idempotent: the plan can route through it more than once (one
     step per action type), so once the actions have run it returns without
@@ -342,45 +364,34 @@ def execute_approved_actions_node(state: AgentState, db: Session) -> dict:
 
     audit = AuditService(db)
 
-    approved_draft_ids: set[str] = set()
-    approved_event_ids: set[str] = set()
+    approved: set[tuple[str, str]] = set()
     for approval_data in state.pending_approvals:
         if approval_data.get("status") != "approved":
             continue
         payload = approval_data.get("proposed_payload") or {}
-        if approval_data.get("approval_type") == "gmail_draft":
-            if payload.get("draft_id"):
-                approved_draft_ids.add(payload["draft_id"])
-        elif approval_data.get("approval_type") == "calendar_event":
-            if payload.get("event_id"):
-                approved_event_ids.add(payload["event_id"])
+        if payload.get("proposal_id"):
+            approved.add((approval_data.get("approval_type"), payload["proposal_id"]))
 
-    approved_drafts = [
-        d for d in state.proposed_email_drafts if d.draft_id in approved_draft_ids
-    ]
-    approved_events = [
-        e for e in state.proposed_calendar_events if e.event_id in approved_event_ids
-    ]
+    created_drafts = []
+    for proposal in state.proposed_email_drafts:
+        if ("gmail_draft", proposal.proposal_id) in approved:
+            draft = _create_approved(state, audit, "draft_email", draft_email, proposal, db)
+            if draft is not None:
+                created_drafts.append(draft)
 
-    for draft in approved_drafts:
-        audit.log_call(
-            workflow_id=state.workflow_id,
-            tool_name="execute_gmail_draft",
-            input_payload=draft.model_dump(),
-            output_payload={"status": "draft_created", "draft_id": draft.draft_id},
-        )
-
-    for event in approved_events:
-        audit.log_call(
-            workflow_id=state.workflow_id,
-            tool_name="execute_calendar_event",
-            input_payload=event.model_dump(),
-            output_payload={"status": "event_created", "event_id": event.event_id},
-        )
+    created_events = []
+    for proposal in state.proposed_calendar_events:
+        if ("calendar_event", proposal.proposal_id) in approved:
+            event = _create_approved(
+                state, audit, "create_calendar_event", create_calendar_event, proposal, db
+            )
+            if event is not None:
+                created_events.append(event)
 
     return {
-        "approved_drafts": approved_drafts,
-        "approved_events": approved_events,
+        "approved_drafts": created_drafts,
+        "approved_events": created_events,
+        "errors": list(state.errors),
         "completed_tool_calls": state.completed_tool_calls + ["execute_approved"],
         "approval_status": "approved_actions_executed",
     }
@@ -401,7 +412,7 @@ def final_summary_node(state: AgentState, db: Session) -> dict:
         "",
         "Summary:",
         f"- {total_invoices} pending invoices found",
-        f"- {total_drafts} reminder email drafts generated",
+        f"- {total_drafts} reminder email drafts proposed",
         f"- {total_events} calendar follow-ups proposed",
         f"- {total_errors} errors encountered",
         "",

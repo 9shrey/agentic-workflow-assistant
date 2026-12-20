@@ -11,6 +11,8 @@ from app.schemas.tool_schemas import (
     DraftEmailOutput,
     EmailThreadSummary,
     PendingInvoice,
+    ProposedCalendarEvent,
+    ProposedEmailDraft,
     SummarizeThreadOutput,
 )
 
@@ -30,12 +32,13 @@ class AgentState(BaseModel):
     search_results: list[EmailThreadSummary] = Field(default_factory=list)
     summaries: list[SummarizeThreadOutput] = Field(default_factory=list)
     pending_invoices: list[PendingInvoice] = Field(default_factory=list)
-    proposed_email_drafts: list[DraftEmailOutput] = Field(default_factory=list)
-    proposed_calendar_events: list[CalendarEventOutput] = Field(default_factory=list)
+    proposed_email_drafts: list[ProposedEmailDraft] = Field(default_factory=list)
+    proposed_calendar_events: list[ProposedCalendarEvent] = Field(default_factory=list)
 
     # Approval
     approval_status: str = "not_required"
     pending_approvals: list[dict] = Field(default_factory=list)
+    # The drafts and events actually created, once approved.
     approved_drafts: list[DraftEmailOutput] = Field(default_factory=list)
     approved_events: list[CalendarEventOutput] = Field(default_factory=list)
 

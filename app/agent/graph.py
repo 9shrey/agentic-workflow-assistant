@@ -106,6 +106,8 @@ def _build_serializer() -> JsonPlusSerializer:
         DraftEmailOutput,
         EmailThreadSummary,
         PendingInvoice,
+        ProposedCalendarEvent,
+        ProposedEmailDraft,
         SummarizeThreadOutput,
     )
 
@@ -119,6 +121,8 @@ def _build_serializer() -> JsonPlusSerializer:
             DraftEmailOutput,
             EmailThreadSummary,
             PendingInvoice,
+            ProposedCalendarEvent,
+            ProposedEmailDraft,
             SummarizeThreadOutput,
         )
     )

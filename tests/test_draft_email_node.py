@@ -60,22 +60,22 @@ class TestToneFromContactMemory:
     def test_vendor_with_a_concise_tone_gets_the_concise_reminder(self, db: Session):
         _remember(db, "vendor:test_concise", {"tone": "polite_concise"})
         draft = _draft_for(db, _invoice("Test Concise"))
-        assert draft.body_preview.startswith("Hi Test Concise,")
+        assert draft.body.startswith("Hi Test Concise,")
 
     def test_vendor_without_memory_gets_the_formal_reminder(self, db: Session):
         draft = _draft_for(db, _invoice("Test Unknown"))
-        assert draft.body_preview.startswith("Dear Test Unknown,")
+        assert draft.body.startswith("Dear Test Unknown,")
 
     def test_unrecognised_tone_falls_back_to_the_formal_reminder(self, db: Session):
         _remember(db, "vendor:test_odd_tone", {"tone": "pirate"})
         draft = _draft_for(db, _invoice("Test Odd Tone"))
-        assert draft.body_preview.startswith("Dear Test Odd Tone,")
+        assert draft.body.startswith("Dear Test Odd Tone,")
 
     def test_memory_saved_without_metadata_does_not_crash(self, db: Session):
         # metadata_json is nullable and POST /memory lets clients omit it.
         _remember(db, "vendor:test_no_metadata", None)
         draft = _draft_for(db, _invoice("Test No Metadata"))
-        assert draft.body_preview.startswith("Dear Test No Metadata,")
+        assert draft.body.startswith("Dear Test No Metadata,")
 
 
 class TestReminderBody:

@@ -1,5 +1,6 @@
 """Pydantic schemas for tool inputs and outputs."""
 
+import uuid
 from datetime import datetime
 from typing import Optional
 
@@ -77,6 +78,31 @@ class CalendarEventOutput(BaseModel):
     start_time: str
     end_time: str
     attendees: list[str] = Field(default_factory=list)
+
+
+def _new_proposal_id() -> str:
+    return f"proposal-{uuid.uuid4().hex[:12]}"
+
+
+class ProposedEmailDraft(DraftEmailInput):
+    """A reminder email waiting for a human decision.
+
+    Nothing exists in Gmail yet: the draft is created only once this proposal
+    is approved. The proposal carries the full email, so the reviewer sees
+    exactly what will be drafted and the execute step creates exactly that.
+    """
+
+    proposal_id: str = Field(default_factory=_new_proposal_id)
+
+
+class ProposedCalendarEvent(CalendarEventInput):
+    """A follow-up event waiting for a human decision.
+
+    Nothing exists in Google Calendar yet: the event is created only once this
+    proposal is approved.
+    """
+
+    proposal_id: str = Field(default_factory=_new_proposal_id)
 
 
 class PendingInvoice(BaseModel):

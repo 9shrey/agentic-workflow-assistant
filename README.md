@@ -82,6 +82,9 @@ rejecting four items and approving the fifth would execute all five.
   to Gmail's send endpoint anywhere in the codebase. Note that the `gmail.compose` scope
   does itself permit sending, so this guarantee is enforced by the code paths, not by the
   scope grant.
+- **Nothing is written before approval** - the draft and calendar steps only build
+  proposals. The Gmail draft or Calendar event is created by the execute step, and only
+  for the items a human approved; the reviewer sees the full email in the approval payload
 - **Calendar events require approval** - No event is created without explicit human approval
 - **Approvals are per item** - every proposed action is approved or rejected on its own
   row, and a decision on one action is never applied to the others
@@ -138,27 +141,35 @@ GENERATED PLAN
      └─ Request human approval for draft emails and calendar events
 
 PENDING INVOICES (5)
-  [HIGH] Acme Corp - INV-2026-0042 for $5,000
+  [MEDIUM] Acme Corp - INV-2026-0042 for $5,000
   [MEDIUM] Globex Inc - GL-2026-018 for $12,500
   [HIGH] Initech - INIT-889 for $3,200
   ...
 
 PROPOSED EMAIL DRAFTS (5)
-  To: billing@acme.example.com | Subject: Reminder: INV-2026-0042
+  Proposal ID: proposal-<id>
+  To: billing@acme.example.com
+  Subject: Reminder: INV-2026-0042
   ...
 
-PENDING APPROVALS (5)
-  [<uuid>] gmail_draft  | Action: Create Gmail draft to billing@acme.example.com
+PENDING APPROVALS
+  [<uuid>] gmail_draft
+      Action: Create Gmail draft to billing@acme.example.com
   ...
 
 SIMULATING HUMAN APPROVAL
-  Approved 5 action(s)
+  Approved 6 action(s)
+
+CREATED AFTER APPROVAL
+  Draft draft-<id> to billing@acme.example.com
+  ...
+  Event event-<id>: Follow-up: Initech - INIT-889
 
 FINAL SUMMARY
   Workflow Complete
   - 5 pending invoices found
-  - 5 reminder email drafts generated
-  - 5 calendar follow-ups proposed
+  - 5 reminder email drafts proposed
+  - 1 calendar follow-ups proposed
 
 DEMO COMPLETE - Status: completed
 ```
