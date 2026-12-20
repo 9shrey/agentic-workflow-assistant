@@ -183,19 +183,31 @@ def _create_approval_records(state: AgentState, db: Session) -> None:
     Re-entrant by design: the approval node re-executes from the top when the
     graph resumes, so an existing row is reused rather than duplicated and the
     approval ids stay stable across the pause.
+
+    A row is matched on its payload, which identifies one proposed action, and
+    not on the action text alone: two reminders to the same address share the
+    text "Create Gmail draft to <address>" but are separate actions, each with
+    its own decision.
     """
+    existing = (
+        db.query(Approval).filter(Approval.workflow_id == state.workflow_id).all()
+    )
+    claimed: set[str] = set()
     for approval_data in state.pending_approvals:
-        existing = (
-            db.query(Approval)
-            .filter(
-                Approval.workflow_id == state.workflow_id,
-                Approval.approval_type == approval_data["approval_type"],
-                Approval.proposed_action == approval_data["proposed_action"],
-            )
-            .first()
+        match = next(
+            (
+                row
+                for row in existing
+                if row.id not in claimed
+                and row.approval_type == approval_data["approval_type"]
+                and row.proposed_action == approval_data["proposed_action"]
+                and row.proposed_payload == approval_data.get("proposed_payload")
+            ),
+            None,
         )
-        if existing:
-            approval_data["approval_id"] = existing.id
+        if match:
+            claimed.add(match.id)
+            approval_data["approval_id"] = match.id
             continue
 
         approval = Approval(

@@ -4,7 +4,12 @@ import pytest
 from sqlalchemy.orm import Session
 
 from app.agent import nodes
-from app.agent.graph import build_workflow_graph, create_initial_state, run_workflow
+from app.agent.graph import (
+    build_workflow_graph,
+    create_initial_state,
+    resume_workflow_after_approval,
+    run_workflow,
+)
 from app.database import init_db, sync_engine
 from app.models.approval import Approval
 from app.models.audit_log import AuditLog
@@ -91,3 +96,62 @@ class TestNothingToApprove:
 
         run = db.query(WorkflowRun).filter(WorkflowRun.id == workflow_id).one()
         assert run.status == "completed"
+
+
+class TestRemindersToTheSameAddress:
+    """Two reminders to one address are two actions with separate decisions.
+
+    Approval rows used to be matched on their action text, "Create Gmail draft
+    to <address>", so every draft to that address shared one approval row:
+    the reviewer saw a single item, and approving it approved them all.
+    """
+
+    @pytest.fixture(autouse=True)
+    def one_vendor_address(self, monkeypatch):
+        summarize = nodes.summarize_thread
+
+        def same_address(input_data, db):
+            result = summarize(input_data, db)
+            if result.invoice_details:
+                result.invoice_details["vendor_email"] = "billing@acme.example.com"
+            return result
+
+        monkeypatch.setattr(nodes, "summarize_thread", same_address)
+
+    async def test_each_draft_gets_its_own_approval(self, db, workflow_ids):
+        workflow_id, state = await _run_to_approval(db, workflow_ids)
+
+        drafts = [
+            a for a in state.pending_approvals if a["approval_type"] == "gmail_draft"
+        ]
+        assert len(drafts) > 1, "need several drafts to the same address"
+        assert len({a["approval_id"] for a in drafts}) == len(drafts)
+
+        rows = db.query(Approval).filter(Approval.workflow_id == workflow_id).count()
+        assert rows == len(state.pending_approvals)
+
+    async def test_approving_one_draft_executes_only_that_draft(self, db, workflow_ids):
+        workflow_id, state = await _run_to_approval(db, workflow_ids)
+
+        decisions = {a["approval_id"]: "rejected" for a in state.pending_approvals}
+        first_draft = next(
+            a for a in state.pending_approvals if a["approval_type"] == "gmail_draft"
+        )
+        decisions[first_draft["approval_id"]] = "approved"
+
+        state = resume_workflow_after_approval(
+            workflow_id, state, db, decisions=decisions
+        )
+
+        assert len(state.approved_drafts) == 1
+        assert state.approved_events == []
+
+    async def test_resuming_reuses_the_same_rows(self, db, workflow_ids):
+        workflow_id, state = await _run_to_approval(db, workflow_ids)
+        ids_before = [a["approval_id"] for a in state.pending_approvals]
+
+        state = resume_workflow_after_approval(workflow_id, state, db, approved=False)
+
+        assert [a["approval_id"] for a in state.pending_approvals] == ids_before
+        rows = db.query(Approval).filter(Approval.workflow_id == workflow_id).count()
+        assert rows == len(ids_before)
