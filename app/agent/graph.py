@@ -276,6 +276,19 @@ def _build_graph(db: Session, stop_at_approval: bool = True):
         updates = dict(approval_checkpoint_node(state, db))
         approvals = [dict(a) for a in updates.get("pending_approvals", [])]
 
+        if not approvals:
+            # Nothing was proposed (no pending invoices, say), so there is
+            # nothing to decide. Pausing would leave the run waiting forever
+            # for approvals that can never arrive.
+            updates = {
+                "pending_approvals": [],
+                "approval_status": "not_required",
+                "status": "in_progress",
+                "current_step_index": _advance_index(state),
+            }
+            _persist_state(state.model_copy(update=updates), db)
+            return updates
+
         # Persist the awaiting state and materialise Approval rows *before*
         # interrupting, so the API can list them while the graph is paused.
         paused = state.model_copy(update={**updates, "pending_approvals": approvals})
