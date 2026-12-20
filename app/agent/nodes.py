@@ -157,35 +157,56 @@ def extract_invoice_node(state: AgentState, db: Session) -> dict:
     }
 
 
+DEFAULT_TONE = "professional"
+CONCISE_TONES = {"concise", "polite_concise"}
+
+
+def _vendor_tone(memory: Optional[dict]) -> str:
+    """The tone saved in a vendor's contact memory, or the default.
+
+    metadata_json is nullable (POST /memory lets clients omit it), so an
+    entry without metadata must fall back instead of crashing.
+    """
+    metadata = (memory or {}).get("metadata_json") or {}
+    return metadata.get("tone") or DEFAULT_TONE
+
+
+def _reminder_body(invoice: PendingInvoice, tone: str) -> str:
+    """Reminder text for one invoice. Unrecognised tones get the formal text."""
+    reference = (
+        f"invoice {invoice.invoice_number}"
+        if invoice.invoice_number
+        else "the outstanding invoice"
+    )
+    amount = f" for {invoice.amount}" if invoice.amount else ""
+    past_due = "This invoice is past due. " if invoice.urgency == "high" else ""
+
+    if tone in CONCISE_TONES:
+        return (
+            f"Hi {invoice.vendor},\n\n"
+            f"{past_due}Could you confirm the payment status of {reference}{amount}?\n\n"
+            "Thanks,\n"
+            "Billing Department"
+        )
+    return (
+        f"Dear {invoice.vendor},\n\n"
+        f"{past_due}We are writing to follow up on {reference}{amount}.\n\n"
+        "Please confirm the status of this payment at your earliest convenience.\n\n"
+        "Thank you,\n"
+        "Billing Department"
+    )
+
+
 def draft_email_node(state: AgentState, db: Session) -> dict:
     """Generate reminder email drafts for each pending invoice."""
     audit = AuditService(db)
     drafts = []
 
     for invoice in state.pending_invoices:
-        # Check contact memory for tone preferences
+        # Contact memory can hold a per-vendor tone preference.
         memory_key = f"vendor:{invoice.vendor.lower().replace(' ', '_')}"
-        memory = read_contact_memory(memory_key, db)
-
-        tone = "professional and courteous"
-        if memory and memory.get("metadata_json", {}).get("tone"):
-            tone = memory["metadata_json"]["tone"]
-
-        urgency_note = ""
-        if invoice.urgency == "high":
-            urgency_note = "This invoice is past due. "
-
-        body = (
-            f"Dear {invoice.vendor},\n\n"
-            f""  # empty line
-            f"Subject: {invoice.invoice_number or 'Outstanding Invoice'} - Payment Reminder\n\n"
-            f"{urgency_note}We are writing to follow up on "
-            f"{'invoice ' + invoice.invoice_number if invoice.invoice_number else 'the outstanding invoice'}"
-            f"{' for ' + invoice.amount if invoice.amount else ''}.\n\n"
-            f"Please confirm the status of this payment at your earliest convenience.\n\n"
-            f"Thank you,\n"
-            f"Billing Department"
-        )
+        tone = _vendor_tone(read_contact_memory(memory_key, db))
+        body = _reminder_body(invoice, tone)
 
         input_data = DraftEmailInput(
             to=invoice.vendor_email,
