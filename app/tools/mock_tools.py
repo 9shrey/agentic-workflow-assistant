@@ -19,11 +19,9 @@ from app.schemas.tool_schemas import (
     EmailSearchInput,
     EmailSearchOutput,
     EmailThreadSummary,
-    PendingInvoice,
     SummarizeThreadInput,
     SummarizeThreadOutput,
 )
-from app.services.audit_service import AuditService
 
 DEMO_THREADS = [
     {

@@ -4,12 +4,9 @@ Only used when GOOGLE_API_ENABLED=true.
 Requires explicit human approval before any event creation.
 """
 
-from datetime import datetime, timezone
-from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from app.config import settings
 from app.services.google_auth_service import get_calendar_service
 from app.schemas.tool_schemas import CalendarEventInput, CalendarEventOutput
 from app.tools.mock_tools import mock_create_calendar_event
@@ -54,5 +51,5 @@ def real_create_calendar_event(input_data: CalendarEventInput, db: Session) -> C
             attendees=input_data.attendees,
         )
 
-    except Exception as e:
+    except Exception:
         return mock_create_calendar_event(input_data, db)

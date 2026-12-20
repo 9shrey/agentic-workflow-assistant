@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException
 
 from app.database import sync_engine
 from app.services.memory_service import MemoryService
-from app.schemas.memory import MemoryCreate, MemoryOut
+from app.schemas.memory import MemoryCreate
 from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/memory", tags=["memory"])

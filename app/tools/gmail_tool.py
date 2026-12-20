@@ -6,11 +6,9 @@ NEVER sends emails - only creates drafts.
 
 import base64
 from email.mime.text import MIMEText
-from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from app.config import settings
 from app.services.google_auth_service import get_gmail_service
 from app.schemas.tool_schemas import (
     EmailSearchInput,
@@ -18,12 +16,9 @@ from app.schemas.tool_schemas import (
     EmailThreadSummary,
     DraftEmailInput,
     DraftEmailOutput,
-    SummarizeThreadInput,
-    SummarizeThreadOutput,
 )
 from app.tools.mock_tools import (
     mock_search_email,
-    mock_summarize_thread,
     mock_draft_email,
 )
 from datetime import datetime
@@ -84,7 +79,7 @@ def real_search_email(input_data: EmailSearchInput, db: Session) -> EmailSearchO
 
         return EmailSearchOutput(threads=output_threads, total_found=len(output_threads))
 
-    except Exception as e:
+    except Exception:
         return mock_search_email(input_data, db)
 
 
@@ -124,7 +119,7 @@ def real_draft_email(input_data: DraftEmailInput, db: Session) -> DraftEmailOutp
             created_at=datetime.utcnow().isoformat(),
         )
 
-    except Exception as e:
+    except Exception:
         return mock_draft_email(input_data, db)
 
 

@@ -45,7 +45,6 @@ from app.agent.router import router
 from app.config import settings
 from app.models.workflow_run import WorkflowRun
 from app.models.approval import Approval
-from app.services.audit_service import AuditService
 
 NODE_FUNCTIONS = {
     "planner_node": planner_node,

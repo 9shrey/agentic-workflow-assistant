@@ -20,11 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.database import init_db, sync_engine
-from app.models.workflow_run import WorkflowRun
 from app.models.approval import Approval
-from app.models.audit_log import AuditLog
-from app.models.contact_memory import ContactMemory
-from app.agent.state import AgentState
 from app.agent.graph import (
     create_initial_state,
     run_workflow,
@@ -177,7 +173,7 @@ def main():
         p(f"  - Drafts proposed: {len(state.proposed_email_drafts)}")
         p(f"  - Events proposed: {len(state.proposed_calendar_events)}")
         p(f"  - Actions approved: {len(state.approved_drafts) + len(state.approved_events)}")
-        p(f"  - Approval required: YES (enforced)")
+        p("  - Approval required: YES (enforced)")
         p(f"  - Audit log entries: {len(logs)}")
         p(f"  - Errors: {len(state.errors)}")
         p()

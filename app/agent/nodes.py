@@ -3,13 +3,12 @@
 Each node is a pure function that takes AgentState and returns a partial update.
 """
 
-import uuid
 from datetime import datetime, time, timedelta, timezone
 from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from app.agent.planner import PlanStepType, WorkflowPlan, create_plan
+from app.agent.planner import WorkflowPlan, create_plan
 from app.agent.state import AgentState
 from app.schemas.tool_schemas import (
     CalendarEventInput,
@@ -399,13 +398,13 @@ def final_summary_node(state: AgentState, db: Session) -> dict:
 
     summary_parts = [
         f"Workflow Complete: {state.workflow_id}",
-        f"",
-        f"Summary:",
+        "",
+        "Summary:",
         f"- {total_invoices} pending invoices found",
         f"- {total_drafts} reminder email drafts generated",
         f"- {total_events} calendar follow-ups proposed",
         f"- {total_errors} errors encountered",
-        f"",
+        "",
     ]
 
     if state.pending_approvals:

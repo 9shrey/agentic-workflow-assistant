@@ -5,7 +5,7 @@ Wraps Gmail and Calendar tool calls with retry logic and fallback behavior.
 
 import logging
 from functools import wraps
-from typing import Callable, Any
+from typing import Callable
 
 from tenacity import (
     retry,

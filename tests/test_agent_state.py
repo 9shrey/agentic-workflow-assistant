@@ -6,7 +6,6 @@ from sqlalchemy.orm import Session
 from app.database import init_db, sync_engine
 from app.agent.state import AgentState
 from app.agent.graph import create_initial_state, run_workflow, resume_workflow_after_approval
-from app.agent.planner import PlanStepType
 from app.models.workflow_run import WorkflowRun
 from app.models.approval import Approval
 

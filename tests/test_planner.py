@@ -1,6 +1,5 @@
 """Tests for the deterministic agent planner."""
 
-import pytest
 
 from app.agent.planner import (
     PlanStepType,

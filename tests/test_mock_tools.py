@@ -1,6 +1,5 @@
 """Tests for mock tools."""
 
-import uuid
 
 import pytest
 from sqlalchemy.orm import Session
@@ -10,7 +9,6 @@ from app.schemas.tool_schemas import (
     CalendarEventInput,
     DraftEmailInput,
     EmailSearchInput,
-    PendingInvoice,
     SummarizeThreadInput,
 )
 from app.tools.mock_tools import (

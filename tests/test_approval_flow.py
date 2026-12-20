@@ -1,6 +1,5 @@
 """Tests for approval service and approval-based workflow flow."""
 
-import uuid
 import pytest
 from sqlalchemy.orm import Session
 
@@ -8,7 +7,6 @@ from app.database import init_db, sync_engine
 from app.models.approval import Approval
 from app.models.workflow_run import WorkflowRun
 from app.services.approval_service import ApprovalService
-from app.agent.state import AgentState
 from app.agent.graph import (
     create_initial_state,
     run_workflow,

@@ -1,6 +1,5 @@
 """Audit service for logging all tool calls during workflow execution."""
 
-import json
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Optional

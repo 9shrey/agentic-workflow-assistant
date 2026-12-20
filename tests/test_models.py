@@ -2,10 +2,6 @@ import pytest
 from sqlalchemy import inspect
 
 from app.database import init_db, sync_engine
-from app.models.workflow_run import WorkflowRun
-from app.models.approval import Approval
-from app.models.audit_log import AuditLog
-from app.models.contact_memory import ContactMemory
 
 
 @pytest.fixture(autouse=True)

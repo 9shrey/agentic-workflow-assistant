@@ -1,11 +1,11 @@
 """Typed agent state for the LangGraph workflow."""
 
-from typing import Annotated, Optional
+from typing import Optional
 from datetime import datetime, timezone
 
 from pydantic import BaseModel, Field
 
-from app.agent.planner import PlanStep, WorkflowPlan
+from app.agent.planner import WorkflowPlan
 from app.schemas.tool_schemas import (
     CalendarEventOutput,
     DraftEmailOutput,
@@ -13,7 +13,6 @@ from app.schemas.tool_schemas import (
     PendingInvoice,
     SummarizeThreadOutput,
 )
-from app.schemas.approvals import ApprovalOut
 
 
 class AgentState(BaseModel):
