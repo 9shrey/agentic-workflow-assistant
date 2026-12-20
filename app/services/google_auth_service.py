@@ -14,6 +14,10 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 
 from app.config import settings
 
+class GoogleAuthorizationRequired(RuntimeError):
+    """Google access is enabled, but there is no usable OAuth token."""
+
+
 # Minimal scopes for MVP
 SCOPES = [
     "https://www.googleapis.com/auth/gmail.readonly",   # Read email threads

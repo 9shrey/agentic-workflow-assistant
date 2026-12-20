@@ -86,6 +86,11 @@ rejecting four items and approving the fifth would execute all five.
   proposals. The Gmail draft or Calendar event is created by the execute step, and only
   for the items a human approved; the reviewer sees the full email in the approval payload
 - **Calendar events require approval** - No event is created without explicit human approval
+- **No invitations are sent** - approved follow-ups are created with `sendUpdates=none`,
+  so attendees are listed on the event but not emailed
+- **Real mode never falls back to demo data** - with `GOOGLE_API_ENABLED=true`, a missing
+  token or a Gmail or Calendar error is recorded as a workflow error and shown in the
+  summary, rather than being replaced by the mock results
 - **Approvals are per item** - every proposed action is approved or rejected on its own
   row, and a decision on one action is never applied to the others
 - **Approval defaults to deny** - any action without an explicit `approved` decision is
@@ -246,6 +251,23 @@ Copy `.env.example` to `.env` and configure:
 | `GOOGLE_TOKEN_PATH` | Token storage path | `./google_token.json` |
 | `LOG_LEVEL` | Logging level | `INFO` |
 
+## Real Google Mode
+
+With `GOOGLE_API_ENABLED=true` the same workflow runs against your account:
+
+- **Search** reads Gmail threads from the last 30 days (`newer_than:30d`) that match the
+  plan's query. Reads are retried on rate limits and server errors; writes are not, since
+  a retried create could leave a duplicate.
+- **Summarize** reads each thread's sender, subject and snippet with fixed rules
+  (`app/tools/invoice_extraction.py`) for the vendor, invoice reference, amount, due date
+  and days overdue. A thread with neither a reference nor an amount is not an invoice.
+- **Draft and propose** build proposals only; nothing is written to Google.
+- **Execute** creates a Gmail draft or Calendar event for each item you approve.
+
+The tests run this whole flow against a fake Google backend
+(`tests/test_real_google_mode.py`), built from the API definitions that ship with
+`google-api-python-client`, and check that nothing reaches Gmail or Calendar before approval.
+
 ## Google OAuth Setup
 
 1. Create a project in [Google Cloud Console](https://console.cloud.google.com)
@@ -296,6 +318,7 @@ agentic-workflow-assistant/
       mock_tools.py          # Mock tool implementations
       gmail_tool.py          # Real Gmail API adapter
       calendar_tool.py       # Real Calendar API adapter
+      invoice_extraction.py  # Rule-based invoice details for real threads
       tool_registry.py       # Tool dispatcher (mock/real)
       retry_utils.py         # Tenacity retry wrappers
     services/

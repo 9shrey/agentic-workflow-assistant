@@ -15,6 +15,8 @@ from app.schemas.tool_schemas import (
     SummarizeThreadInput,
     SummarizeThreadOutput,
 )
+from app.tools.calendar_tool import real_create_calendar_event
+from app.tools.gmail_tool import real_draft_email, real_search_email
 from app.tools.invoice_extraction import summarize_invoice_thread
 from app.tools.mock_tools import (
     mock_create_calendar_event,
@@ -35,7 +37,7 @@ def _use_mock() -> bool:
 def search_email(input_data: EmailSearchInput, db: Session) -> EmailSearchOutput:
     if _use_mock():
         return mock_search_email(input_data, db)
-    raise NotImplementedError("Real Gmail search not yet implemented")
+    return real_search_email(input_data, db)
 
 
 def summarize_thread(input_data: SummarizeThreadInput, db: Session) -> SummarizeThreadOutput:
@@ -47,13 +49,13 @@ def summarize_thread(input_data: SummarizeThreadInput, db: Session) -> Summarize
 def draft_email(input_data: DraftEmailInput, db: Session) -> DraftEmailOutput:
     if _use_mock():
         return mock_draft_email(input_data, db)
-    raise NotImplementedError("Real Gmail draft not yet implemented")
+    return real_draft_email(input_data, db)
 
 
 def create_calendar_event(input_data: CalendarEventInput, db: Session) -> CalendarEventOutput:
     if _use_mock():
         return mock_create_calendar_event(input_data, db)
-    raise NotImplementedError("Real Calendar event not yet implemented")
+    return real_create_calendar_event(input_data, db)
 
 
 def read_contact_memory(key: str, db: Session) -> Optional[dict]:
