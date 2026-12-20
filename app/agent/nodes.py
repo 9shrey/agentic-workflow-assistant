@@ -4,7 +4,7 @@ Each node is a pure function that takes AgentState and returns a partial update.
 """
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, time, timedelta, timezone
 from typing import Optional
 
 from sqlalchemy.orm import Session
@@ -236,9 +236,46 @@ def draft_email_node(state: AgentState, db: Session) -> dict:
     }
 
 
+DEFAULT_FOLLOW_UP_TIME = time(10, 0)
+FOLLOW_UP_LENGTH = timedelta(minutes=30)
+
+
+def _parse_clock_time(value: Optional[str]) -> Optional[time]:
+    """Parse a saved time such as "10:00 AM" or "14:30"; None if unreadable."""
+    for fmt in ("%I:%M %p", "%H:%M"):
+        try:
+            return datetime.strptime((value or "").strip(), fmt).time()
+        except ValueError:
+            continue
+    return None
+
+
+def _next_follow_up_slot(
+    now: datetime, at: time, skip_weekends: bool
+) -> tuple[datetime, datetime]:
+    """Start and end (UTC) of a follow-up on the day after `now` at `at`,
+    moved to Monday when weekends are off-limits."""
+    day = now.astimezone(timezone.utc).date() + timedelta(days=1)
+    while skip_weekends and day.weekday() >= 5:  # Saturday or Sunday
+        day += timedelta(days=1)
+    start = datetime.combine(day, at, tzinfo=timezone.utc)
+    return start, start + FOLLOW_UP_LENGTH
+
+
+def _follow_up_slot(db: Session, now: datetime) -> tuple[datetime, datetime]:
+    """Next follow-up slot, honouring the follow-up time and weekend
+    preferences saved in contact memory."""
+    time_pref = read_contact_memory("preference:followup_time", db) or {}
+    weekend_pref = read_contact_memory("preference:weekend_policy", db) or {}
+    at = _parse_clock_time(time_pref.get("value")) or DEFAULT_FOLLOW_UP_TIME
+    skip_weekends = weekend_pref.get("value") == "do_not_follow_up"
+    return _next_follow_up_slot(now, at, skip_weekends)
+
+
 def propose_calendar_node(state: AgentState, db: Session) -> dict:
     """Propose calendar follow-up events for each pending invoice."""
     events = []
+    start, end = _follow_up_slot(db, datetime.now(timezone.utc))
 
     for invoice in state.pending_invoices:
         if invoice.urgency == "high":
@@ -250,8 +287,8 @@ def propose_calendar_node(state: AgentState, db: Session) -> dict:
                     f"{'for ' + invoice.amount if invoice.amount else ''}. "
                     f"{invoice.notes[:200]}"
                 ),
-                start_time="2026-05-08T10:00:00Z",
-                end_time="2026-05-08T10:30:00Z",
+                start_time=start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                end_time=end.strftime("%Y-%m-%dT%H:%M:%SZ"),
                 attendees=[invoice.vendor_email] if invoice.vendor_email else [],
             )
             result = create_calendar_event(event_input, db)
