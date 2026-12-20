@@ -272,10 +272,19 @@ The tests run this whole flow against a fake Google backend
 
 1. Create a project in [Google Cloud Console](https://console.cloud.google.com)
 2. Enable Gmail API and Google Calendar API
-3. Create OAuth 2.0 credentials (Desktop application type)
+3. Create OAuth 2.0 credentials (Desktop application type). While the consent screen is
+   in testing, add your Google account as a test user
 4. Set `GOOGLE_API_ENABLED=true` in `.env`
 5. Set your `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`
-6. Run the OAuth flow (built into the google_auth_service module)
+6. Authorize access:
+
+   ```bash
+   python -m app.scripts.authorize_google
+   ```
+
+   This opens Google's consent screen and saves the token to `GOOGLE_TOKEN_PATH` as JSON,
+   readable only by you. Expired access tokens are refreshed and saved automatically. If
+   access is revoked, the workflow records an error asking you to run the command again.
 
 ## Tech Stack
 
@@ -332,6 +341,7 @@ agentic-workflow-assistant/
     scripts/
       seed_demo_data.py      # Seed demo contact memory
       run_demo_workflow.py   # Full end-to-end demo
+      authorize_google.py    # One-time Google OAuth consent
   tests/
     test_health.py           # Health endpoint tests
     test_models.py           # Database model tests

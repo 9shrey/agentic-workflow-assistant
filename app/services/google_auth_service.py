@@ -1,21 +1,34 @@
 """Google OAuth2 service for Gmail and Calendar API access.
 
-Handles token generation, refresh, and credential management.
-Only used when GOOGLE_API_ENABLED=true.
+Authorize once with `python -m app.scripts.authorize_google`, which saves the
+token to GOOGLE_TOKEN_PATH. The token is stored as JSON, the format google-auth
+reads and writes, and not pickled: unpickling a file runs whatever code it
+contains. Only used when GOOGLE_API_ENABLED=true.
 """
 
 import os
-import pickle
 from typing import Optional
 
+from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 
 from app.config import settings
 
+AUTHORIZE_COMMAND = "python -m app.scripts.authorize_google"
+
+
 class GoogleAuthorizationRequired(RuntimeError):
     """Google access is enabled, but there is no usable OAuth token."""
+
+
+def not_authorized(api: str) -> GoogleAuthorizationRequired:
+    return GoogleAuthorizationRequired(
+        f"{api} access is enabled (GOOGLE_API_ENABLED=true) but there is no "
+        f"valid OAuth token at {settings.google_token_path}; run "
+        f"`{AUTHORIZE_COMMAND}` first"
+    )
 
 
 # Minimal scopes for MVP
@@ -39,57 +52,66 @@ def _build_client_config() -> dict:
     }
 
 
-def get_credentials() -> Optional[Credentials]:
-    """Get stored Google OAuth credentials or initiate OAuth flow.
+def save_credentials(creds: Credentials) -> None:
+    """Write the token as JSON, readable by its owner only."""
+    fd = os.open(settings.google_token_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as token_file:
+        token_file.write(creds.to_json())
 
-    Returns None if Google APIs are not enabled or if credentials
-    are not available and interactive auth cannot proceed.
+
+def get_credentials() -> Optional[Credentials]:
+    """The saved credentials, refreshed and re-saved if they have expired.
+
+    Returns None when Google access is disabled or nothing has been saved.
+    Raises GoogleAuthorizationRequired when the saved token cannot be used
+    any more, for example because access was revoked, so the user knows to
+    authorize again. A network failure while refreshing is raised as is and
+    the token is kept: it says nothing about whether the token is still good.
     """
     if not settings.google_api_enabled:
         return None
 
-    creds = None
     token_path = settings.google_token_path
+    if not os.path.exists(token_path):
+        return None
 
-    if os.path.exists(token_path):
-        with open(token_path, "rb") as token_file:
-            creds = pickle.load(token_file)
+    try:
+        creds = Credentials.from_authorized_user_file(token_path, SCOPES)
+    except ValueError as exc:
+        # Not JSON (an old pickled token, say), or a field such as the
+        # refresh token is missing.
+        raise GoogleAuthorizationRequired(
+            f"The token at {token_path} could not be read ({exc}); "
+            f"run `{AUTHORIZE_COMMAND}` again"
+        ) from exc
 
-    if not creds or not creds.valid:
-        if creds and creds.expired and creds.refresh_token:
-            try:
-                creds.refresh(Request())
-            except Exception:
-                creds = None
+    if creds.valid:
+        return creds
 
-        if not creds or not creds.valid:
-            if os.path.exists(token_path):
-                os.remove(token_path)
-
+    try:
+        creds.refresh(Request())
+    except RefreshError as exc:
+        raise GoogleAuthorizationRequired(
+            f"Google rejected the saved token ({exc}); run `{AUTHORIZE_COMMAND}` again"
+        ) from exc
+    save_credentials(creds)
     return creds
 
 
-def initiate_oauth_flow(port: int = 8000) -> Optional[Credentials]:
-    """Initiate interactive OAuth flow (for CLI setup).
+def initiate_oauth_flow(port: int = 0) -> Credentials:
+    """Run the browser consent flow and save the token.
 
-    Opens browser for user authentication and saves token.
+    The local redirect server listens on `port`; the default 0 picks any
+    free port, so this works while the API server is running on 8000.
     """
-    if not settings.google_api_enabled:
-        return None
-
-    client_config = _build_client_config()
-    flow = InstalledAppFlow.from_client_config(client_config, SCOPES)
+    flow = InstalledAppFlow.from_client_config(_build_client_config(), SCOPES)
     creds = flow.run_local_server(port=port)
-
-    token_path = settings.google_token_path
-    with open(token_path, "wb") as token_file:
-        pickle.dump(creds, token_file)
-
+    save_credentials(creds)
     return creds
 
 
 def get_gmail_service():
-    """Get a Gmail API service instance."""
+    """Get a Gmail API service instance, or None if not authorized."""
     creds = get_credentials()
     if not creds:
         return None
@@ -98,7 +120,7 @@ def get_gmail_service():
 
 
 def get_calendar_service():
-    """Get a Calendar API service instance."""
+    """Get a Calendar API service instance, or None if not authorized."""
     creds = get_credentials()
     if not creds:
         return None

@@ -14,7 +14,6 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from app.config import settings
 from app.schemas.tool_schemas import (
     DraftEmailInput,
     DraftEmailOutput,
@@ -22,7 +21,7 @@ from app.schemas.tool_schemas import (
     EmailSearchOutput,
     EmailThreadSummary,
 )
-from app.services.google_auth_service import GoogleAuthorizationRequired, get_gmail_service
+from app.services.google_auth_service import get_gmail_service, not_authorized
 
 # Reads are retried on rate limits and server errors. Writes are not: a
 # create that timed out may still have gone through, and retrying it could
@@ -33,10 +32,7 @@ READ_RETRIES = 3
 def _gmail():
     service = get_gmail_service()
     if service is None:
-        raise GoogleAuthorizationRequired(
-            "Gmail access is enabled (GOOGLE_API_ENABLED=true) but there is no "
-            f"valid OAuth token at {settings.google_token_path}"
-        )
+        raise not_authorized("Gmail")
     return service
 
 

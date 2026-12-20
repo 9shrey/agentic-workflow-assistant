@@ -6,12 +6,8 @@ approved. Errors are raised, never hidden behind a made-up event.
 
 from sqlalchemy.orm import Session
 
-from app.config import settings
 from app.schemas.tool_schemas import CalendarEventInput, CalendarEventOutput
-from app.services.google_auth_service import (
-    GoogleAuthorizationRequired,
-    get_calendar_service,
-)
+from app.services.google_auth_service import get_calendar_service, not_authorized
 
 
 def real_create_calendar_event(input_data: CalendarEventInput, db: Session) -> CalendarEventOutput:
@@ -22,10 +18,7 @@ def real_create_calendar_event(input_data: CalendarEventInput, db: Session) -> C
     """
     service = get_calendar_service()
     if service is None:
-        raise GoogleAuthorizationRequired(
-            "Calendar access is enabled (GOOGLE_API_ENABLED=true) but there is no "
-            f"valid OAuth token at {settings.google_token_path}"
-        )
+        raise not_authorized("Calendar")
 
     event_body = {
         "summary": input_data.summary,
